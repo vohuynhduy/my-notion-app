@@ -6,7 +6,7 @@ import {
   oauthLogin,
   signup,
 } from "@netlify/identity";
-import { CheckSquare, FileText, Lock, Mail, Sparkles, User } from "lucide-react";
+import { ArrowRight, CheckSquare, FileText, Lock, Mail, User } from "lucide-react";
 import type { AppUser } from "../types";
 
 interface AuthScreenProps {
@@ -140,13 +140,13 @@ export function AuthScreen({
     <div className="min-h-screen flex items-center justify-center bg-neutral-50 dark:bg-neutral-950 px-4 py-10">
       <div className="w-full max-w-md rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-sm p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="h-10 w-10 rounded-xl bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 flex items-center justify-center font-bold text-lg">
+          <div className="h-9 w-9 rounded-lg bg-[#EA6A2A] text-white flex items-center justify-center font-bold text-base">
             N
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">NotionFlow</h1>
+            <h1 className="text-lg font-semibold tracking-tight">NotionFlow</h1>
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              Ghi chú & Quản lý công việc cá nhân
+              Ghi chú & Quản lý công việc
             </p>
           </div>
         </div>
@@ -335,10 +335,10 @@ export function AuthScreen({
                 <button
                   type="button"
                   onClick={onEnterDemo}
-                  className="w-full flex items-center justify-center gap-2 rounded-lg bg-blue-600 text-white py-2.5 text-sm font-medium hover:bg-blue-700 transition cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 rounded-lg bg-[#111111] dark:bg-white text-white dark:text-neutral-900 py-2.5 text-sm font-medium hover:opacity-90 transition cursor-pointer"
                 >
-                  <Sparkles className="w-4 h-4" />
                   Vào chế độ dùng thử Local
+                  <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
                 </button>
               </div>
             )}

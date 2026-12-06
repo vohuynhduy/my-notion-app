@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Calendar,
+  Download,
   FileText,
   Kanban,
   List,
@@ -32,22 +33,10 @@ interface TaskBoardProps {
   onOpenPage: (pageId: string) => void;
 }
 
-const COLUMNS: { key: TaskStatus; label: string; badge: string }[] = [
-  {
-    key: "todo",
-    label: "Cần làm",
-    badge: "bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300",
-  },
-  {
-    key: "in_progress",
-    label: "Đang làm",
-    badge: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
-  },
-  {
-    key: "done",
-    label: "Hoàn thành",
-    badge: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-  },
+const COLUMNS: { key: TaskStatus; label: string; dot: string }[] = [
+  { key: "todo", label: "Cần làm", dot: "bg-neutral-400" },
+  { key: "in_progress", label: "Đang làm", dot: "bg-[#EA6A2A]" },
+  { key: "done", label: "Hoàn thành", dot: "bg-emerald-600" },
 ];
 
 const PRIORITY_META: Record<TaskPriority, { label: string; cls: string }> = {
@@ -57,11 +46,11 @@ const PRIORITY_META: Record<TaskPriority, { label: string; cls: string }> = {
   },
   medium: {
     label: "Trung bình",
-    cls: "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300",
+    cls: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300",
   },
   high: {
     label: "Cao",
-    cls: "bg-red-100 text-red-700 dark:bg-red-950/70 dark:text-red-300",
+    cls: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300",
   },
 };
 
@@ -79,7 +68,6 @@ export function TaskBoard({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
 
-  // Modal form state
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<TaskStatus>("todo");
@@ -99,6 +87,38 @@ export function TaskBoard({
       priorityFilter === "all" || t.priority === priorityFilter;
     return matchesSearch && matchesPriority;
   });
+
+  // KPI Metrics
+  const totalCount = tasks.length;
+  const inProgressCount = tasks.filter((t) => t.status === "in_progress").length;
+  const doneCount = tasks.filter((t) => t.status === "done").length;
+  const highOpenCount = tasks.filter(
+    (t) => t.priority === "high" && t.status !== "done"
+  ).length;
+  const completionRate =
+    totalCount > 0 ? ((doneCount / totalCount) * 100).toFixed(1) : "0.0";
+
+  function handleExportCsv() {
+    const headers = ["Title", "Status", "Priority", "Due Date", "Linked Page", "Description"];
+    const rows = filteredTasks.map((t) => [
+      t.title,
+      t.status,
+      t.priority,
+      t.due_date || "",
+      t.page_id ? pageMap.get(t.page_id)?.title || "" : "",
+      t.description.replace(/\n/g, " "),
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tasks-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   function openNewModal(defaultStatus: TaskStatus = "todo") {
     setEditingTask(null);
@@ -147,38 +167,141 @@ export function TaskBoard({
   }
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header */}
-      <div className="px-5 sm:px-8 py-5 border-b border-neutral-200/80 dark:border-neutral-800">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Quản lý công việc</h1>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-              Theo dõi tiến độ theo bảng Kanban hoặc danh sách
-            </p>
-          </div>
+    <div className="h-full flex flex-col bg-[#FAFAFA] dark:bg-neutral-950">
+      {/* Top Bar */}
+      <div className="px-5 sm:px-8 py-4 bg-white dark:bg-neutral-950 border-b border-neutral-200/80 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-neutral-900 dark:text-white">
+            Bảng công việc
+          </h1>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">
+            Theo dõi tiến độ, mức ưu tiên và tài liệu liên kết
+          </p>
+        </div>
 
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+            Export CSV
+          </button>
           <button
             type="button"
             onClick={() => openNewModal("todo")}
-            className="flex items-center gap-1.5 rounded-lg bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 px-3.5 py-2 text-sm font-medium hover:opacity-90 transition cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg bg-[#111111] dark:bg-white text-white dark:text-neutral-900 px-3.5 py-1.5 text-xs font-medium hover:opacity-90 transition cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
             Tạo công việc
           </button>
+        </div>
+      </div>
+
+      {/* Main Scroll Area */}
+      <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-6 space-y-6">
+        {/* 4 KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 p-4">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+              Tổng công việc
+            </p>
+            <div className="mt-2 flex items-baseline justify-between">
+              <span className="text-2xl font-semibold tabular-nums text-neutral-900 dark:text-white">
+                {totalCount.toLocaleString("en-US")}
+              </span>
+              <span className="text-[11px] text-neutral-400">
+                {pages.length} trang Docs
+              </span>
+            </div>
+            <div className="mt-3 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-neutral-900 dark:bg-white transition-all"
+                style={{ width: `${completionRate}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 p-4">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+              Đang thực hiện
+            </p>
+            <div className="mt-2 flex items-baseline justify-between">
+              <span className="text-2xl font-semibold tabular-nums text-neutral-900 dark:text-white">
+                {inProgressCount.toLocaleString("en-US")}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 dark:bg-orange-950/50 px-2 py-0.5 text-[11px] font-medium text-[#EA6A2A]">
+                In progress
+              </span>
+            </div>
+            <div className="mt-3 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#EA6A2A] transition-all"
+                style={{
+                  width: `${
+                    totalCount > 0 ? (inProgressCount / totalCount) * 100 : 0
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 p-4">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+              Hoàn thành
+            </p>
+            <div className="mt-2 flex items-baseline justify-between">
+              <span className="text-2xl font-semibold tabular-nums text-neutral-900 dark:text-white">
+                {doneCount.toLocaleString("en-US")}
+              </span>
+              <span className="inline-flex items-center rounded-full bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 text-[11px] font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
+                {completionRate}%
+              </span>
+            </div>
+            <p className="mt-2.5 text-[11px] text-neutral-400">
+              Tỷ lệ hoàn tất hiện tại
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 p-4">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+              Ưu tiên cao chưa xong
+            </p>
+            <div className="mt-2 flex items-baseline justify-between">
+              <span className="text-2xl font-semibold tabular-nums text-neutral-900 dark:text-white">
+                {highOpenCount.toLocaleString("en-US")}
+              </span>
+              <span
+                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                  highOpenCount > 0
+                    ? "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400"
+                    : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400"
+                }`}
+              >
+                {highOpenCount > 0 ? "Cần chú ý" : "Ổn định"}
+              </span>
+            </div>
+            <p className="mt-2.5 text-[11px] text-neutral-400">
+              Việc mức Cao đang mở
+            </p>
+          </div>
         </div>
 
         {/* Filters & View Switch */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+              <Search
+                className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-neutral-400"
+                strokeWidth={1.5}
+              />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Tìm công việc..."
-                className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-transparent pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-neutral-400 w-48 sm:w-60"
+                className="rounded-lg border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-neutral-400 w-48 sm:w-64"
               />
             </div>
 
@@ -187,7 +310,7 @@ export function TaskBoard({
               onChange={(e) =>
                 setPriorityFilter(e.target.value as TaskPriority | "all")
               }
-              className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-2.5 py-1.5 text-xs focus:outline-none cursor-pointer"
+              className="rounded-lg border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-2.5 py-1.5 text-xs focus:outline-none cursor-pointer"
             >
               <option value="all">Tất cả mức độ</option>
               <option value="high">Ưu tiên cao</option>
@@ -196,17 +319,17 @@ export function TaskBoard({
             </select>
           </div>
 
-          <div className="flex rounded-lg bg-neutral-100 dark:bg-neutral-800 p-0.5 text-xs">
+          <div className="flex rounded-lg border border-neutral-200/80 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setViewMode("kanban")}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
                 viewMode === "kanban"
-                  ? "bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-2xs"
-                  : "text-neutral-500"
+                  ? "bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white"
+                  : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
               }`}
             >
-              <Kanban className="w-3.5 h-3.5" />
+              <Kanban className="w-3.5 h-3.5" strokeWidth={1.5} />
               Kanban
             </button>
             <button
@@ -214,19 +337,17 @@ export function TaskBoard({
               onClick={() => setViewMode("list")}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
                 viewMode === "list"
-                  ? "bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-2xs"
-                  : "text-neutral-500"
+                  ? "bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white"
+                  : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
               }`}
             >
-              <List className="w-3.5 h-3.5" />
+              <List className="w-3.5 h-3.5" strokeWidth={1.5} />
               Danh sách
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Main Content */}
-      <div className="flex-1 overflow-y-auto p-5 sm:p-8">
+        {/* Board / List */}
         {viewMode === "kanban" ? (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
             {COLUMNS.map((col) => {
@@ -239,26 +360,25 @@ export function TaskBoard({
                     const taskId = e.dataTransfer.getData("text/plain");
                     if (taskId) onUpdateTask(taskId, { status: col.key });
                   }}
-                  className="rounded-xl bg-neutral-50/90 dark:bg-neutral-900/60 border border-neutral-200/70 dark:border-neutral-800 p-3"
+                  className="rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 p-3.5"
                 >
-                  <div className="flex items-center justify-between mb-3 px-1">
+                  <div className="flex items-center justify-between mb-3 px-0.5">
                     <div className="flex items-center gap-2">
-                      <span
-                        className={`text-xs font-semibold px-2 py-0.5 rounded-md ${col.badge}`}
-                      >
+                      <span className={`w-2 h-2 rounded-full ${col.dot}`} />
+                      <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
                         {col.label}
                       </span>
-                      <span className="text-xs text-neutral-400">
+                      <span className="text-xs tabular-nums text-neutral-400">
                         {colTasks.length}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => openNewModal(col.key)}
-                      className="p-1 rounded hover:bg-neutral-200/70 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-800 dark:hover:text-white cursor-pointer"
+                      className="p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
                       title={`Thêm vào ${col.label}`}
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
                     </button>
                   </div>
 
@@ -275,10 +395,10 @@ export function TaskBoard({
                             e.dataTransfer.setData("text/plain", task.id)
                           }
                           onClick={() => openEditModal(task)}
-                          className="group rounded-lg bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 p-3 shadow-2xs hover:border-neutral-300 dark:hover:border-neutral-700 transition cursor-pointer"
+                          className="group rounded-lg bg-[#FAFAFA] dark:bg-neutral-950 border border-neutral-200/80 dark:border-neutral-800 p-3 hover:border-neutral-300 dark:hover:border-neutral-700 transition cursor-pointer"
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <p className="text-sm font-medium leading-snug">
+                            <p className="text-[13px] font-medium leading-snug text-neutral-900 dark:text-neutral-100">
                               {task.title}
                             </p>
                             <button
@@ -287,10 +407,10 @@ export function TaskBoard({
                                 e.stopPropagation();
                                 onDeleteTask(task.id);
                               }}
-                              className="opacity-0 group-hover:opacity-100 p-1 rounded text-neutral-400 hover:text-red-500 transition cursor-pointer"
+                              className="opacity-0 group-hover:opacity-100 p-1 rounded text-neutral-400 hover:text-rose-600 transition cursor-pointer"
                               title="Xóa"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                             </button>
                           </div>
 
@@ -302,7 +422,7 @@ export function TaskBoard({
 
                           <div className="flex flex-wrap items-center gap-1.5 mt-3">
                             <span
-                              className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
+                              className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
                                 PRIORITY_META[task.priority].cls
                               }`}
                             >
@@ -310,8 +430,8 @@ export function TaskBoard({
                             </span>
 
                             {task.due_date && (
-                              <span className="flex items-center gap-1 text-[11px] text-neutral-500 dark:text-neutral-400 bg-neutral-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded">
-                                <Calendar className="w-3 h-3" />
+                              <span className="flex items-center gap-1 text-[11px] tabular-nums text-neutral-500 dark:text-neutral-400 bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 px-2 py-0.5 rounded-full">
+                                <Calendar className="w-3 h-3" strokeWidth={1.5} />
                                 {task.due_date}
                               </span>
                             )}
@@ -323,9 +443,9 @@ export function TaskBoard({
                                   e.stopPropagation();
                                   onOpenPage(linkedPage.id);
                                 }}
-                                className="flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 hover:underline px-1 py-0.5 cursor-pointer"
+                                className="flex items-center gap-1 text-[11px] text-[#EA6A2A] hover:underline px-1 py-0.5 cursor-pointer"
                               >
-                                <FileText className="w-3 h-3" />
+                                <FileText className="w-3 h-3" strokeWidth={1.5} />
                                 <span className="truncate max-w-[120px]">
                                   {linkedPage.title}
                                 </span>
@@ -341,16 +461,16 @@ export function TaskBoard({
             })}
           </div>
         ) : (
-          <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 overflow-x-auto">
+          <div className="rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-neutral-800 overflow-x-auto">
             <table className="w-full text-sm text-left">
-              <thead className="bg-neutral-50 dark:bg-neutral-900 text-xs text-neutral-500 border-b border-neutral-200 dark:border-neutral-800">
+              <thead className="bg-[#FAFAFA] dark:bg-neutral-950 text-[11px] uppercase tracking-wider text-neutral-400 border-b border-neutral-200/80 dark:border-neutral-800">
                 <tr>
-                  <th className="px-4 py-2.5 font-medium">Công việc</th>
-                  <th className="px-4 py-2.5 font-medium">Trạng thái</th>
-                  <th className="px-4 py-2.5 font-medium">Ưu tiên</th>
-                  <th className="px-4 py-2.5 font-medium">Hạn chót</th>
-                  <th className="px-4 py-2.5 font-medium">Trang liên kết</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Xóa</th>
+                  <th className="px-4 py-3 font-medium">Công việc</th>
+                  <th className="px-4 py-3 font-medium">Trạng thái</th>
+                  <th className="px-4 py-3 font-medium">Ưu tiên</th>
+                  <th className="px-4 py-3 font-medium">Hạn chót</th>
+                  <th className="px-4 py-3 font-medium">Tài liệu liên kết</th>
+                  <th className="px-4 py-3 text-right font-medium">Xóa</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
@@ -358,7 +478,7 @@ export function TaskBoard({
                   <tr>
                     <td
                       colSpan={6}
-                      className="px-4 py-8 text-center text-neutral-400 text-xs"
+                      className="px-4 py-10 text-center text-neutral-400 text-xs"
                     >
                       Chưa có công việc nào khớp bộ lọc.
                     </td>
@@ -372,11 +492,13 @@ export function TaskBoard({
                       <tr
                         key={task.id}
                         onClick={() => openEditModal(task)}
-                        className="hover:bg-neutral-50 dark:hover:bg-neutral-900/50 cursor-pointer"
+                        className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40 cursor-pointer"
                       >
-                        <td className="px-4 py-2.5 font-medium">{task.title}</td>
+                        <td className="px-4 py-3 text-[13px] font-medium">
+                          {task.title}
+                        </td>
                         <td
-                          className="px-4 py-2.5"
+                          className="px-4 py-3"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <select
@@ -386,26 +508,26 @@ export function TaskBoard({
                                 status: e.target.value as TaskStatus,
                               })
                             }
-                            className="rounded border border-neutral-200 dark:border-neutral-700 bg-transparent px-2 py-1 text-xs cursor-pointer"
+                            className="rounded-md border border-neutral-200 dark:border-neutral-700 bg-transparent px-2 py-1 text-xs cursor-pointer"
                           >
                             <option value="todo">Cần làm</option>
                             <option value="in_progress">Đang làm</option>
                             <option value="done">Hoàn thành</option>
                           </select>
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-4 py-3">
                           <span
-                            className={`text-xs px-2 py-0.5 rounded font-medium ${
+                            className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${
                               PRIORITY_META[task.priority].cls
                             }`}
                           >
                             {PRIORITY_META[task.priority].label}
                           </span>
                         </td>
-                        <td className="px-4 py-2.5 text-xs text-neutral-500">
+                        <td className="px-4 py-3 text-xs tabular-nums text-neutral-500">
                           {task.due_date || "—"}
                         </td>
-                        <td className="px-4 py-2.5 text-xs">
+                        <td className="px-4 py-3 text-xs">
                           {linkedPage ? (
                             <button
                               type="button"
@@ -413,24 +535,24 @@ export function TaskBoard({
                                 e.stopPropagation();
                                 onOpenPage(linkedPage.id);
                               }}
-                              className="text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                              className="text-[#EA6A2A] hover:underline cursor-pointer"
                             >
-                              {linkedPage.icon} {linkedPage.title}
+                              {linkedPage.title}
                             </button>
                           ) : (
                             <span className="text-neutral-400">—</span>
                           )}
                         </td>
                         <td
-                          className="px-4 py-2.5 text-right"
+                          className="px-4 py-3 text-right"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button
                             type="button"
                             onClick={() => onDeleteTask(task.id)}
-                            className="p-1 text-neutral-400 hover:text-red-500 cursor-pointer"
+                            className="p-1 text-neutral-400 hover:text-rose-600 cursor-pointer"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                           </button>
                         </td>
                       </tr>
@@ -445,18 +567,18 @@ export function TaskBoard({
 
       {/* Create / Edit Task Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-xl p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
+          <div className="w-full max-w-lg rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold">
+              <h2 className="text-base font-semibold">
                 {editingTask ? "Chỉnh sửa công việc" : "Tạo công việc mới"}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                className="p-1 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
 
@@ -471,8 +593,8 @@ export function TaskBoard({
                   autoFocus
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="VD: Thiết kế giao diện trang chủ"
-                  className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-neutral-300"
+                  placeholder="VD: Hoàn thiện báo cáo tuần"
+                  className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:border-neutral-500"
                 />
               </div>
 
@@ -485,7 +607,7 @@ export function TaskBoard({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Ghi chú thêm về đầu việc..."
-                  className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-neutral-300"
+                  className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-transparent px-3 py-2 text-sm focus:outline-none focus:border-neutral-500"
                 />
               </div>
 
@@ -536,17 +658,17 @@ export function TaskBoard({
 
                 <div>
                   <label className="block text-xs font-medium mb-1 text-neutral-600 dark:text-neutral-300">
-                    Gắn với trang Docs
+                    Gắn với tài liệu (Docs)
                   </label>
                   <select
                     value={pageId}
                     onChange={(e) => setPageId(e.target.value)}
                     className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 py-2 text-sm"
                   >
-                    <option value="">Không gắn trang</option>
+                    <option value="">Không gắn tài liệu</option>
                     {pages.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.icon} {p.title}
+                        {p.title}
                       </option>
                     ))}
                   </select>
@@ -557,14 +679,14 @@ export function TaskBoard({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-sm text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                  className="px-4 py-2 rounded-lg text-xs font-medium text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
                 >
                   Hủy
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 rounded-lg bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 text-sm font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#111111] dark:bg-white text-white dark:text-neutral-900 text-xs font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 >
                   {saving ? "Đang lưu..." : editingTask ? "Lưu thay đổi" : "Tạo công việc"}
                 </button>
